@@ -43,6 +43,8 @@ A Spotify‑inspired, fully client-side recap of your Discord activity. Upload t
 
 ## 🗂️ Where Each Number Comes From
 
+Exports in any language work: Discord translates the folder names (`Mensajes`, `Zprávy`, `Berichten`...), so folders are recognised by what is inside them. The English names below are used for clarity.
+
 | Export file | Used for |
 | --- | --- |
 | `Messages/*/messages.json`, `channel.json`, `index.json` | All message stats, channel and DM names |

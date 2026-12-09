@@ -207,6 +207,107 @@ async function openArchive(file: File): Promise<JSZip> {
   return contents
 }
 
+// ---------------------------------------------------------------------------
+// Localized packages: Discord names the export's folders in the account's
+// language (Messages -> Mensajes, Zprávy, Berichten...), while the file names
+// inside stay in English. Folders are recognised by what they contain and every
+// path is given an English "canonical" form, which the lookups below match on.
+// ---------------------------------------------------------------------------
+
+const canonicalCache = new WeakMap<JSZip, Map<string, string>>()
+
+function buildCanonicalPaths(contents: JSZip): Map<string, string> {
+  const paths = Object.keys(contents.files).filter((p) => !contents.files[p].dir)
+  const result = new Map<string, string>(paths.map((p) => [p, p]))
+
+  // The messages folder holds one subfolder per channel, each with messages.json
+  const messagesDirs = new Map<string, number>()
+  for (const p of paths) {
+    const m = p.match(/^(.*?)([^/]+)\/[^/]+\/messages\.(json|csv)$/i)
+    if (m) messagesDirs.set(m[1] + m[2], (messagesDirs.get(m[1] + m[2]) ?? 0) + 1)
+  }
+  if (messagesDirs.size === 0) return result
+  const messagesDir = [...messagesDirs.entries()].sort((a, b) => b[1] - a[1])[0][0]
+  const root = messagesDir.slice(0, messagesDir.lastIndexOf('/') + 1) // '' or 'wrapper/'
+
+  // Group the files under the root by their top-level folder
+  const topLevel = new Map<string, string[]>() // folder name -> paths relative to it
+  for (const p of paths) {
+    if (!p.startsWith(root)) continue
+    const rest = p.slice(root.length)
+    const slash = rest.indexOf('/')
+    if (slash < 0) continue
+    const folder = rest.slice(0, slash)
+    if (!topLevel.has(folder)) topLevel.set(folder, [])
+    topLevel.get(folder)!.push(rest.slice(slash + 1))
+  }
+
+  const subfolders = (inner: string[]) => {
+    const groups = new Map<string, string[]>()
+    for (const r of inner) {
+      const slash = r.indexOf('/')
+      if (slash < 0) continue
+      const name = r.slice(0, slash)
+      if (!groups.has(name)) groups.set(name, [])
+      groups.get(name)!.push(r.slice(slash + 1))
+    }
+    return groups
+  }
+
+  const topNames = new Map<string, string>() // real -> canonical
+  const accountSubNames = new Map<string, string>()
+  for (const [folder, inner] of topLevel) {
+    if (root + folder === messagesDir) topNames.set(folder, 'messages')
+    else if (inner.includes('user.json')) {
+      topNames.set(folder, 'account')
+      for (const [sub, subInner] of subfolders(inner)) {
+        if (subInner.some((r) => /^[^/]+\/application\.json$/i.test(r))) accountSubNames.set(sub, 'applications')
+        else if (subInner.some((r) => /^discord_[^/]+\//i.test(r))) accountSubNames.set(sub, 'user_data_exports')
+        else if (subInner.length > 0 && subInner.every((r) => /^\d+\.(png|gif|jpe?g|webp)$/i.test(r))) {
+          accountSubNames.set(sub, 'recent_avatars')
+        }
+      }
+    } else if (inner.some((r) => /^[^/]+\/events-[^/]*\.json$/i.test(r))) topNames.set(folder, 'activity')
+    else if (inner.some((r) => /^\d+\/(channels|guild)\.json$/i.test(r))) topNames.set(folder, 'servers')
+    else if (inner.some((r) => /^(quests_user_status|traits)\.json$/i.test(r))) topNames.set(folder, 'ads')
+  }
+
+  for (const p of paths) {
+    if (!p.startsWith(root)) continue
+    const parts = p.slice(root.length).split('/')
+    if (parts.length < 2) continue
+    const top = topNames.get(parts[0])
+    if (!top) continue
+    parts[0] = top
+    if (top === 'account' && parts.length > 2) parts[1] = accountSubNames.get(parts[1]) ?? parts[1]
+    result.set(p, root + parts.join('/'))
+  }
+  return result
+}
+
+function canonicalPaths(contents: JSZip): Map<string, string> {
+  let map = canonicalCache.get(contents)
+  if (!map) {
+    map = buildCanonicalPaths(contents)
+    canonicalCache.set(contents, map)
+  }
+  return map
+}
+
+// Files whose English (canonical) path matches the pattern, in any package language
+function findFiles(contents: JSZip, pattern: RegExp): JSZip.JSZipObject[] {
+  const found: JSZip.JSZipObject[] = []
+  for (const [real, canonical] of canonicalPaths(contents)) {
+    if (pattern.test(canonical)) found.push(contents.files[real])
+  }
+  return found
+}
+
+// Like contents.forEach over files, but hands over the canonical path too
+function forEachFile(contents: JSZip, fn: (canonical: string, entry: JSZip.JSZipObject) => void) {
+  for (const [real, canonical] of canonicalPaths(contents)) fn(canonical, contents.files[real])
+}
+
 const entrySize = (entry: JSZip.JSZipObject): number => Number((entry as any)?._data?.uncompressedSize) || 0
 // Multi-GB entries can carry a wrapped 32-bit uncompressed size, so size those by their zipped bytes
 const entryZippedSize = (entry: JSZip.JSZipObject): number => Number((entry as any)?._data?.compressedSize) || 0
@@ -221,8 +322,7 @@ async function scanArchive(file: File): Promise<Record<string, any>> {
   let messageBytes = 0
   let activityFiles = 0
   let activityBytes = 0
-  contents.forEach((path, entry) => {
-    if (entry.dir) return
+  forEachFile(contents, (path, entry) => {
     if (/(^|\/)messages\/[^/]+\/messages\.json$/i.test(path)) {
       channels++
       messageBytes += entrySize(entry)
@@ -368,9 +468,9 @@ async function ingestArchive(
 
   postProgress('Finding message files...', 12)
   const messageFiles: string[] = []
-  contents.forEach((path, zipEntry) => {
-    if (/(^|\/)messages\/[^/]+\/messages\.json$/i.test(path) && !zipEntry.dir) {
-      messageFiles.push(path)
+  forEachFile(contents, (path, zipEntry) => {
+    if (/(^|\/)messages\/[^/]+\/messages\.json$/i.test(path)) {
+      messageFiles.push(zipEntry.name)
     }
   })
 
@@ -382,7 +482,7 @@ async function ingestArchive(
   const rawGames: Array<{ id: string; seconds: number; lastPlayed: string }> = []
   const profile: Profile = { friends: 0, blocked: 0, connections: [], apps: [], avatars: [], adminServers: [] }
   try {
-    const userFiles = contents.file(/(^|\/)account\/user\.json$/i) as JSZip.JSZipObject[]
+    const userFiles = findFiles(contents, /(^|\/)account\/user\.json$/i)
     if (userFiles.length > 0) {
       const user = JSON.parse(await userFiles[0].async('string'))
       if (user?.id) selfId = String(user.id)
@@ -435,7 +535,7 @@ async function ingestArchive(
   // messages/index.json: channel id -> "name", "name in Server", "Direct Message with x"
   const channelIndex: Record<string, string> = {}
   try {
-    const indexFiles = contents.file(/(^|\/)messages\/index\.json$/i) as JSZip.JSZipObject[]
+    const indexFiles = findFiles(contents, /(^|\/)messages\/index\.json$/i)
     for (const indexFile of indexFiles) {
       const parsed = JSON.parse(await indexFile.async('string'))
       if (parsed && typeof parsed === 'object') {
@@ -458,7 +558,7 @@ async function ingestArchive(
     if (id && typeof name === 'string' && name.trim()) guildNames[id] = name.trim()
   }
   try {
-    const guildIndexFiles = contents.file(/(^|\/)(servers|guilds)\/index\.json$/i) as JSZip.JSZipObject[]
+    const guildIndexFiles = findFiles(contents, /(^|\/)(servers|guilds)\/index\.json$/i)
     for (const guildIndexFile of guildIndexFiles) {
       const parsed = JSON.parse(await guildIndexFile.async('string'))
       if (Array.isArray(parsed)) {
@@ -483,7 +583,7 @@ async function ingestArchive(
   // Channel names for places we never typed in (voice channels): servers/<id>/channels.json
   const channelLabels: Record<string, string> = {}
   try {
-    const channelListFiles = contents.file(/(^|\/)(servers|guilds)\/[^/]+\/channels\.json$/i) as JSZip.JSZipObject[]
+    const channelListFiles = findFiles(contents, /(^|\/)(servers|guilds)\/[^/]+\/channels\.json$/i)
     for (const channelListFile of channelListFiles) {
       const guildId = channelListFile.name.split('/').slice(-2)[0]
       const parsed = JSON.parse(await channelListFile.async('string'))
@@ -743,7 +843,7 @@ function snowflakeDate(id: string): string | null {
 }
 
 async function readOwnApps(contents: JSZip): Promise<OwnApp[]> {
-  const files = contents.file(/(^|\/)account\/applications\/[^/]+\/application\.json$/i) as JSZip.JSZipObject[]
+  const files = findFiles(contents, /(^|\/)account\/applications\/[^/]+\/application\.json$/i)
   const apps: OwnApp[] = []
   for (const file of files) {
     try {
@@ -765,7 +865,7 @@ async function readOwnApps(contents: JSZip): Promise<OwnApp[]> {
 }
 
 async function readAvatars(contents: JSZip): Promise<Avatar[]> {
-  const files = (contents.file(/(^|\/)account\/recent_avatars\/[^/]+\.(png|gif|jpe?g|webp)$/i) as JSZip.JSZipObject[])
+  const files = findFiles(contents, /(^|\/)account\/recent_avatars\/[^/]+\.(png|gif|jpe?g|webp)$/i)
   const avatars: Avatar[] = []
   for (const file of files) {
     const fileName = file.name.split('/').pop() || ''
@@ -786,7 +886,7 @@ async function readAvatars(contents: JSZip): Promise<Avatar[]> {
 // ---------------------------------------------------------------------------
 
 async function readJsonEntry(contents: JSZip, pattern: RegExp): Promise<any | null> {
-  const matches = contents.file(pattern) as JSZip.JSZipObject[]
+  const matches = findFiles(contents, pattern)
   if (matches.length === 0) return null
   try {
     return JSON.parse(await matches[0].async('string'))
@@ -985,7 +1085,7 @@ async function ingestActivity(
   keepEvents: boolean,
   extras: ActivityExtras
 ): Promise<number> {
-  const files = (contents.file(/(^|\/)activity\/[^/]+\/events-[^/]*\.json$/i) as JSZip.JSZipObject[])
+  const files = findFiles(contents, /(^|\/)activity\/[^/]+\/events-[^/]*\.json$/i)
     .filter((entry) => !entry.dir)
   if (files.length === 0) return 0
 
