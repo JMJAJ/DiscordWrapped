@@ -78,8 +78,8 @@ A few things to know about the numbers:
 ```bash
 git clone https://github.com/JMJAJ/DiscordWrapped.git
 cd DiscordWrapped
-pnpm install      # or npm install; also copies the DuckDB-WASM files into public/duckdb
-pnpm dev          # starts Next.js on http://localhost:3000
+npm install      # also copies the DuckDB-WASM files into public/duckdb
+npm run dev      # starts Next.js on http://localhost:3000
 ```
 
 Open the site, drop the Discord ZIP into the uploader, choose what to import and pick a year.
@@ -89,7 +89,7 @@ Open the site, drop the Discord ZIP into the uploader, choose what to import and
 If you want your messages as one Parquet file to explore with DuckDB, pandas or Polars, unzip the export so that `Messages/c<channel id>/messages.json` sits in the folder you run from, then:
 
 ```bash
-pnpm run convert:parquet
+npm run convert:parquet
 ```
 
 It writes `Messages/all_messages.parquet` with `ID`, `Timestamp`, `Contents`, `Attachments` and `ChannelId`, using the official [`@duckdb/node-api`](https://www.npmjs.com/package/@duckdb/node-api) client (a dev dependency). The web app does **not** need or read this file.
@@ -99,16 +99,16 @@ It writes `Messages/all_messages.parquet` with `ID`, `Timestamp`, `Contents`, `A
 Discord Wrapped is a fully static Next.js export. There is no server, no API route, and nothing to configure for a root-domain host.
 
 ```bash
-pnpm install
-pnpm build
+npm install
+npm run build
 ```
 
-Upload the generated `out/` folder to any static host: GitHub Pages, Netlify, Cloudflare Pages, S3, nginx, or anything else that serves files. To preview the build locally, run `pnpm start` (serves `out/`).
+Upload the generated `out/` folder to any static host: GitHub Pages, Netlify, Cloudflare Pages, S3, nginx, or anything else that serves files. To preview the build locally, run `npm start` (serves `out/`).
 
 If you host it under a subpath (for example `user.github.io/DiscordWrapped`), build with that path:
 
 ```bash
-BASE_PATH=/DiscordWrapped pnpm build
+BASE_PATH=/DiscordWrapped npm run build
 ```
 
 The live app ships without data; every visitor uploads their own ZIP and processes it locally. DuckDB-WASM is served from the app itself (`public/duckdb`, filled by `scripts/copy-duckdb.js` on install, dev and build).
@@ -135,7 +135,7 @@ The live app ships without data; every visitor uploads their own ZIP and process
 ├── scripts/
 │   ├── copy-duckdb.js           # Copies DuckDB-WASM into public/duckdb
 │   └── convert-to-parquet.js    # Optional: messages to one Parquet file
-└── public/, styles/, etc.
+└── public/                      # Static assets (DuckDB-WASM is copied here)
 ```
 
 ## 🧠 Tech Stack
@@ -144,7 +144,7 @@ The live app ships without data; every visitor uploads their own ZIP and process
 - **DuckDB WASM** (self-hosted) for in-browser analytics
 - **JSZip** + the browser's native `DecompressionStream` to stream multi-GB logs
 - **Framer Motion** for slide animations, **Kawarp** for animated backgrounds
-- **Tailwind CSS** + shadcn/ui components
+- **Tailwind CSS** for styling
 - **TypeScript** end-to-end
 
 ## 🔒 Privacy Promise
@@ -152,7 +152,7 @@ The live app ships without data; every visitor uploads their own ZIP and process
 - The ZIP never leaves the browser – no backend, no uploads, no storage.
 - Money slides are opt-in, so amounts do not show up by surprise on a shared screen.
 - The share card contains only the numbers shown in its preview, never DM or channel names, and can leave your top server off.
-- Git ignores `Messages/`, `Account/`, and other archive folders by default.
+- Git ignores every top-level folder except the project's own, so an unzipped export (in any language) cannot be committed by accident.
 - Safe to deploy publicly; every visitor processes their own data locally.
 
 ## 🛠️ Customization Hooks

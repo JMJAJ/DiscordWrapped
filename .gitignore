@@ -24,17 +24,22 @@ yarn-error.log*
 next-env.d.ts
 
 # Discord data - DO NOT COMMIT USER DATA
-/Messages/
-/Account/
-/Activities/
-/Activity/
-/Ads/
-/Servers/
-/Support_Tickets/
-/markdowns/
+# Discord names the export's folders in the account's language (Messages,
+# Mensajes, Zprávy...), so instead of listing them every top-level folder is
+# ignored except the project's own. Add new project folders to this list.
+/*/
+!/.github/
+!/app/
+!/components/
+!/lib/
+!/public/
+!/scripts/
+*.zip
 *.parquet
 *.db
-discord-wrapped-app.zip
+/markdowns/
 # DuckDB-WASM runtime, copied from node_modules by scripts/copy-duckdb.js
 /public/duckdb/
-package.zip
+
+# Written by `next dev` for coding agents
+AGENTS.md
