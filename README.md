@@ -92,14 +92,22 @@ pnpm run convert:parquet
 
 It writes `Messages/all_messages.parquet` with `ID`, `Timestamp`, `Contents`, `Attachments` and `ChannelId`, using the official [`@duckdb/node-api`](https://www.npmjs.com/package/@duckdb/node-api) client (a dev dependency). The web app does **not** need or read this file.
 
-## 🌐 Deploying (Vercel example)
+## 🌐 Deploying
 
-1. Make sure your repo is clean (Discord archives are gitignored):
-   ```bash
-   git status
-   ```
-2. Push to GitHub.
-3. Import the repo in [Vercel](https://vercel.com) and deploy.
+Discord Wrapped is a fully static Next.js export. There is no server, no API route, and nothing to configure for a root-domain host.
+
+```bash
+pnpm install
+pnpm build
+```
+
+Upload the generated `out/` folder to any static host: GitHub Pages, Netlify, Cloudflare Pages, S3, nginx, or anything else that serves files. To preview the build locally, run `pnpm start` (serves `out/`).
+
+If you host it under a subpath (for example `user.github.io/DiscordWrapped`), build with that path:
+
+```bash
+BASE_PATH=/DiscordWrapped pnpm build
+```
 
 The live app ships without data; every visitor uploads their own ZIP and processes it locally. DuckDB-WASM is served from the app itself (`public/duckdb`, filled by `scripts/copy-duckdb.js` on install, dev and build).
 

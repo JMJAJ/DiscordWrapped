@@ -1,7 +1,6 @@
 import type React from "react"
 import type { Metadata } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
-import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 
 const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" })
@@ -13,8 +12,8 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       {
-        url: "/icon.png",
-        type: "image/svg+xml",
+        url: `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/icon.png`,
+        type: "image/png",
       },
     ],
   },
@@ -32,7 +31,6 @@ export default function RootLayout({
         className={`${geistSans.className} ${geistMono.className} antialiased`}
       >
         {children}
-        <Analytics />
       </body>
     </html>
   )

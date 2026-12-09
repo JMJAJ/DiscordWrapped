@@ -2,7 +2,7 @@
 import { WrappedSlides } from "@/components/wrapped-slides"
 import { UploadScreen } from "@/components/upload-screen"
 import { YearSelector } from "@/components/year-selector"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { SourceSelector } from "@/components/source-selector"
 import { processAndAnalyze, type ArchiveScan, type ImportSources } from "@/lib/client-db"
 import { KawarpBackground } from "@/components/kawarp-background"
@@ -59,7 +59,7 @@ interface DiscordData {
 
 export default function DiscordWrapped() {
   const [data, setData] = useState<DiscordData | null>(null)
-  const [mode, setMode] = useState<'checking' | 'upload' | 'select-sources' | 'select-year' | 'loading' | 'ready' | 'error'>('checking')
+  const [mode, setMode] = useState<'upload' | 'select-sources' | 'select-year' | 'loading' | 'ready' | 'error'>('upload')
   const [error, setError] = useState<string | null>(null)
   const [availableYears, setAvailableYears] = useState<number[]>([])
   const [selectedYear, setSelectedYear] = useState<number | 'all' | null>(null)
@@ -82,39 +82,6 @@ export default function DiscordWrapped() {
     if (candidates.length === 0) return []
     return Array.from(new Set(candidates)).sort((a, b) => b - a)
   }
-
-  // Check if server has pre-loaded data (for local development)
-  useEffect(() => {
-    async function checkServerData() {
-      try {
-        const response = await fetch('/api/wrapped')
-        const result = await response.json()
-
-        if (result.success && result.data) {
-          setData(result.data)
-          if (typeof result.data.year === 'number' || result.data.year === 'all') {
-            setSelectedYear(result.data.year)
-          }
-          const derived = deriveAvailableYears(result.data)
-          if (derived.length) {
-            setAvailableYears(derived)
-            if (!result.data.year) {
-              setSelectedYear(derived[0])
-            }
-          }
-          setMode('ready')
-        } else {
-          // No server data, prompt for upload
-          setMode('upload')
-        }
-      } catch (err) {
-        // API not available or failed, show upload screen
-        setMode('upload')
-      }
-    }
-
-    checkServerData()
-  }, [])
 
   // Handle data from client-side upload
   const handleDataReady = (stats: DiscordData, file: File) => {
@@ -212,24 +179,6 @@ export default function DiscordWrapped() {
     setSelectedYear(null)
     setLoadingProgress({ stage: '', percent: 0 })
     setMode('upload')
-  }
-
-  // Checking for server data
-  if (mode === 'checking') {
-    return (
-      <div className="relative min-h-screen overflow-hidden bg-black">
-        <KawarpBackground />
-        <div className="relative z-10 flex min-h-screen items-center justify-center p-4">
-          <div className="text-center space-y-6">
-            <div className="relative">
-              <div className="animate-spin rounded-full h-20 w-20 border-4 border-red-900 border-t-red-500 mx-auto"></div>
-            </div>
-            <h1 className="text-4xl font-black text-white">Discord Wrapped</h1>
-            <p className="text-gray-400">Loading...</p>
-          </div>
-        </div>
-      </div>
-    )
   }
 
   if (mode === 'select-year') {

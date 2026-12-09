@@ -1,5 +1,13 @@
+// Set BASE_PATH when hosting under a subpath, e.g. BASE_PATH=/DiscordWrapped pnpm build
+const basePath = (process.env.BASE_PATH || '').replace(/\/+$/, '')
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: 'export',
+  basePath,
+  env: {
+    NEXT_PUBLIC_BASE_PATH: basePath,
+  },
   typescript: {
     ignoreBuildErrors: true,
   },

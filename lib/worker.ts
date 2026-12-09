@@ -11,7 +11,7 @@ async function initDuckDB() {
   if (db) return db
 
   // Served from public/duckdb (see scripts/copy-duckdb.js); jsDelivr won't serve the ~35 MB .wasm files
-  const base = `${self.location.origin}/duckdb`
+  const base = `${self.location.origin}${process.env.NEXT_PUBLIC_BASE_PATH || ''}/duckdb`
   const bundle = await duckdb.selectBundle({
     mvp: {
       mainModule: `${base}/duckdb-mvp.wasm`,
